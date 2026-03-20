@@ -24,20 +24,150 @@
 
       #cameraWrap {
         position: fixed;
-        inset: 0;
+        right: 16px;
+        bottom: 16px;
+        width: 240px;
+        height: 180px;
         overflow: hidden;
         background: #000;
+        border-radius: 14px;
+        z-index: 1;
       }
 
       #camera {
         position: absolute;
-        left: 50%;
-        top: 50%;
-        width: 120%;
-        height: 120%;
+        inset: 0;
+        width: 100%;
+        height: 100%;
         object-fit: cover;
-        transform: translate(-50%, -50%) translate(0px, 0px) scale(1.15);
-        will-change: transform;
+        transform: none;
+        will-change: auto;
+      }
+
+      #textScreen,
+      #readingScreen {
+        position: fixed;
+        inset: 0;
+        display: none;
+      }
+
+      #textScreen {
+        background: #0b0b10;
+        color: #eaeaf0;
+        padding: 24px;
+      }
+
+      #textCard {
+        max-width: 860px;
+        margin: 64px auto 0;
+        background: rgba(22, 22, 35, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 16px;
+        padding: 18px;
+        box-shadow: 0 18px 60px rgba(0, 0, 0, 0.35);
+      }
+
+      #textTitle {
+        margin: 0 0 8px 0;
+        font-size: 18px;
+        font-weight: 750;
+      }
+
+      #textInput {
+        width: 100%;
+        min-height: 240px;
+        resize: vertical;
+        padding: 12px;
+        border-radius: 12px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(0, 0, 0, 0.25);
+        color: #fff;
+        font-size: 16px;
+        line-height: 1.45;
+        outline: none;
+      }
+
+      #textActions {
+        display: flex;
+        gap: 12px;
+        margin-top: 12px;
+        align-items: center;
+      }
+
+      .btn {
+        appearance: none;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        color: #fff;
+        background: rgba(255, 255, 255, 0.08);
+        padding: 10px 14px;
+        border-radius: 12px;
+        cursor: pointer;
+        font-weight: 700;
+      }
+
+      .btn:hover {
+        background: rgba(255, 255, 255, 0.13);
+      }
+
+      #textHint {
+        margin-top: 10px;
+        font-size: 13px;
+        opacity: 0.85;
+      }
+
+      #readingScreen {
+        background: #fdfcf7;
+        color: #1a1a1a;
+        overflow: auto;
+      }
+
+      #readingHeader {
+        position: fixed;
+        top: 14px;
+        left: 14px;
+        right: 14px;
+        z-index: 5;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 12px;
+        border-radius: 14px;
+        background: rgba(253, 252, 247, 0.8);
+        border: 1px solid rgba(0, 0, 0, 0.06);
+        backdrop-filter: blur(10px);
+      }
+
+      #readingHeaderTitle {
+        font-weight: 800;
+        font-size: 14px;
+      }
+
+      #readingContainer {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 72px 24px 120px;
+        font-size: 22px;
+        line-height: 2.8em; /* large line spacing for easier line discrimination */
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto,
+          Helvetica, Arial, sans-serif;
+      }
+
+      #readingLines {
+        width: 100%;
+      }
+
+      .line-block {
+        display: block;
+        margin: 0 0 0.55em 0;
+        padding: 4px 8px;
+        border-radius: 10px;
+        transition: background 140ms ease, box-shadow 140ms ease;
+      }
+
+      .line-block.active {
+        background: rgba(255, 220, 100, 0.22);
+        box-shadow: 0 0 0 1px rgba(255, 220, 100, 0.35);
       }
 
       #gazeDot {
@@ -51,6 +181,7 @@
         box-shadow: 0 0 14px rgba(80, 220, 255, 0.8);
         transform: translate(-50%, -50%);
         pointer-events: none;
+        z-index: 3;
         opacity: 0.9;
         transition: opacity 120ms linear;
       }
@@ -75,7 +206,8 @@
         display: none;
         align-items: center;
         justify-content: center;
-        background: rgba(0, 0, 0, 0.55);
+        /* Solid background so the calibration screen is visually blank. */
+        background: #0b0b10;
         z-index: 2;
       }
 
@@ -179,7 +311,7 @@
       <div id="calibrationCard">
         <div id="calibrationTitle">Quick calibration</div>
         <div id="calibrationHint">
-          Click each dot (9 total). Keep your head still and look at the dot.
+          Look at each dot (9 total). No clicking—just follow with your eyes.
         </div>
         <div id="calibrationProgress">Progress: 0/9</div>
         <div id="retryRow">
@@ -188,8 +320,36 @@
       </div>
     </div>
 
+    <div id="textScreen">
+      <div id="textCard">
+        <div id="textTitle">Paste text to read</div>
+        <textarea
+          id="textInput"
+          placeholder="Paste a few paragraphs. Each sentence will become a selectable line for gaze tracking."
+        ></textarea>
+        <div id="textActions">
+          <button id="startReadBtn" class="btn" type="button">Start Reading</button>
+          <button id="recalibrateBtn" class="btn" type="button" style="display:none;">
+            Recalibrate
+          </button>
+        </div>
+        <div id="textHint">Your eye tracking runs in-browser (WebGazer).</div>
+      </div>
+    </div>
+
+    <div id="readingScreen">
+      <div id="readingHeader">
+        <div id="readingHeaderTitle">Reading mode</div>
+        <button id="backBtn" class="btn" type="button">Back</button>
+      </div>
+      <div id="readingContainer">
+        <div id="readingLines"></div>
+      </div>
+    </div>
+
     <script>
       const $ = (sel) => document.querySelector(sel);
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
       const statusTitle = $("#statusTitle");
       const statusSub = $("#statusSub");
@@ -201,6 +361,14 @@
       const retryBtn = $("#retryBtn");
 
       const cameraEl = $("#camera");
+      const cameraWrapEl = $("#cameraWrap");
+      const textScreenEl = $("#textScreen");
+      const readingScreenEl = $("#readingScreen");
+      const textInputEl = $("#textInput");
+      const startReadBtn = $("#startReadBtn");
+      const recalibrateBtn = $("#recalibrateBtn");
+      const backBtn = $("#backBtn");
+      const readingLinesEl = $("#readingLines");
       const GAZE_API_URL = new URL("/api/gaze", window.location.origin).toString();
 
       // Pan strength in pixels applied to the preview.
@@ -215,13 +383,19 @@
 
       let lastSendAt = 0;
       const SEND_EVERY_MS = 110;
-      let trackingEnabled = false;
+      let readingEnabled = false;
       let accuracyErrors = [];
       let calibrationMode = false;
       let accuracyMode = false;
       let gazeStreamCount = 0;
       let accuracyTarget = { x: 0, y: 0 };
       let accuracySampleTarget = 20;
+
+      // Reading mode: gaze -> active line hit test.
+      let lineBoxMap = [];
+      let activeLineEl = null;
+      let yBuffer = [];
+      const Y_SMOOTH_WINDOW_MS = 500;
 
       function setStatus(title, sub) {
         statusTitle.textContent = title;
@@ -239,6 +413,112 @@
           "px, " +
           offsetY.toFixed(1) +
           "px) scale(1.15)";
+      }
+
+      function addYSample(y) {
+        const now = Date.now();
+        yBuffer.push({ y, timestamp: now });
+        // Keep only samples in the rolling window.
+        yBuffer = yBuffer.filter((s) => now - s.timestamp < Y_SMOOTH_WINDOW_MS);
+      }
+
+      function getMedianY() {
+        if (yBuffer.length === 0) return null;
+        const ys = yBuffer.map((s) => s.y).sort((a, b) => a - b);
+        return ys[Math.floor(ys.length / 2)];
+      }
+
+      function buildLineBoxMap() {
+        const lineEls = readingLinesEl.querySelectorAll(".line-block");
+        lineBoxMap = Array.from(lineEls).map((el) => {
+          // Use viewport coordinates so this works with internal scrolling containers.
+          const top = el.getBoundingClientRect().top;
+          const bottom = el.getBoundingClientRect().bottom;
+          return {
+            el,
+            top,
+            bottom,
+          };
+        });
+      }
+
+      function updateActiveLine(smoothedY) {
+        if (lineBoxMap.length === 0) return;
+        const scrolledY = smoothedY;
+
+        const hit = lineBoxMap.find(
+          (b) => scrolledY >= b.top && scrolledY <= b.bottom
+        );
+
+        if (!hit) {
+          if (activeLineEl) activeLineEl.classList.remove("active");
+          activeLineEl = null;
+          return;
+        }
+
+        if (activeLineEl !== hit.el) {
+          if (activeLineEl) activeLineEl.classList.remove("active");
+          activeLineEl = hit.el;
+          activeLineEl.classList.add("active");
+        }
+      }
+
+      function splitTextIntoLines(rawText) {
+        const text = String(rawText || "")
+          .replace(/\r\n/g, "\n")
+          .replace(/[ \t]+/g, " ")
+          .trim();
+        if (!text) return [];
+
+        const paragraphs = text
+          .split(/\n\s*\n/g)
+          .map((p) => p.trim())
+          .filter(Boolean);
+
+        const lines = [];
+        for (const p of paragraphs) {
+          // Split into sentences. This keeps each "line block" predictable.
+          const sentences = p.split(/(?<=[.!?])\s+/);
+          for (let s of sentences) {
+            s = s.trim();
+            if (!s) continue;
+
+            // If a sentence is huge, split by commas/semicolons for more manageable blocks.
+            if (s.length > 140) {
+              const parts = s.split(/[,;]\s+/);
+              for (const part of parts) {
+                const cleaned = part.trim();
+                if (cleaned) lines.push(cleaned);
+              }
+            } else {
+              lines.push(s);
+            }
+          }
+        }
+
+        // Avoid extremely short lines that are hard to hit-test.
+        return lines.filter((l) => l && l.replace(/\s+/g, " ").length >= 3);
+      }
+
+      function renderReading(text) {
+        readingLinesEl.innerHTML = "";
+        activeLineEl = null;
+        lineBoxMap = [];
+        yBuffer = [];
+
+        const lines = splitTextIntoLines(text);
+        for (let i = 0; i < lines.length; i++) {
+          const lineEl = document.createElement("div");
+          lineEl.className = "line-block";
+          lineEl.dataset.lineIndex = String(i);
+          lineEl.textContent = lines[i];
+          readingLinesEl.appendChild(lineEl);
+        }
+
+        // Build bbox map after the DOM has painted.
+        requestAnimationFrame(() => {
+          buildLineBoxMap();
+        });
       }
 
       async function initCameraPreview() {
@@ -320,6 +600,7 @@
       async function runCalibration() {
         overlay.style.display = "flex";
         retryRow.style.display = "none";
+        cameraWrapEl.style.display = "none";
         setStatus(
           "Calibrating...",
           "Look at each dot. We will repeat the full 9-dot calibration twice."
@@ -341,7 +622,13 @@
         // Timing knobs (bigger = more stable but takes longer).
         const SHOW_MS = 2400; // total per dot, includes settle time
         const SETTLE_MS = 950; // time before recording starts
-        const RECORD_EVERY_MS = 160;
+
+        // Lock-on thresholds. We only record training points after gaze
+        // stays near the target dot for a short, consecutive period.
+        const LOCK_CHECK_EVERY_MS = 120;
+        const LOCK_CONSECUTIVE_BASE = 3;
+        const RECORD_BURST_COUNT = 10;
+        const RECORD_BURST_EVERY_MS = 70;
 
         for (let pass = 0; pass < PASSES; pass++) {
           for (let idx = 0; idx < dots.length; idx++) {
@@ -371,10 +658,49 @@
             const cx = rect.left + rect.width / 2;
             const cy = rect.top + rect.height / 2;
 
+            // Only record when the gaze is close to the dot.
+            // This reduces training noise and helps hard regions (top-left/top-middle).
+            let stableCount = 0;
+            let recorded = false;
+            const lockPxBase = 120;
+
+            const lockPx = isHardTopRegion
+              ? lockPxBase + 40
+              : isLastDotThisPass
+                ? lockPxBase + 70
+                : lockPxBase;
+
+            const lockConsecutive = isHardTopRegion ? LOCK_CONSECUTIVE_BASE : 2;
+
             const start = performance.now();
             while (performance.now() - start < showMs - settleMs) {
-              window.webgazer.recordScreenPosition(cx, cy, "click");
-              await new Promise((r) => setTimeout(r, RECORD_EVERY_MS));
+              if (latestGazeX != null && latestGazeY != null) {
+                const dist = Math.hypot(latestGazeX - cx, latestGazeY - cy);
+                if (dist < lockPx) stableCount += 1;
+                else stableCount = 0;
+              } else {
+                stableCount = 0;
+              }
+
+              if (stableCount >= lockConsecutive) {
+                // Burst a few training points quickly while the user is fixating.
+                for (let k = 0; k < RECORD_BURST_COUNT; k++) {
+                  window.webgazer.recordScreenPosition(cx, cy, "click");
+                  await sleep(RECORD_BURST_EVERY_MS);
+                }
+                recorded = true;
+                break;
+              }
+
+              await sleep(LOCK_CHECK_EVERY_MS);
+            }
+
+            // Fallback: if we didn't manage to lock, still record a couple points.
+            if (!recorded) {
+              const FALLBACK_COUNT = isHardTopRegion ? 6 : 4;
+              for (let k = 0; k < FALLBACK_COUNT; k++) {
+                window.webgazer.recordScreenPosition(cx, cy, "click");
+              }
             }
 
             dot.remove();
@@ -460,7 +786,7 @@
           $("#calibrationHint").textContent =
             "WebGazer didn't provide usable gaze predictions during the test. Make sure your face is visible and try again.";
           retryRow.style.display = "block";
-          trackingEnabled = false;
+          readingEnabled = false;
           progressEl.textContent = "Mean error: N/A (0 samples)";
           console.debug("Accuracy test result", {
             samples: 0,
@@ -491,7 +817,7 @@
           $("#calibrationHint").textContent =
             "Your calibration error is high. Please retry.";
           retryRow.style.display = "block";
-          trackingEnabled = false;
+          readingEnabled = false;
           return { ok: false, meanError, samples: accuracyErrors.length };
         }
 
@@ -500,14 +826,20 @@
       }
 
       function startTracking() {
-        setStatus("Tracking...", "Move your eyes; the backend will smooth gaze.");
-
-        trackingEnabled = true;
+        setStatus(
+          "Ready",
+          "Paste text to read. The app will highlight the line your eyes are on."
+        );
+        readingEnabled = false;
+        textScreenEl.style.display = "block";
+        readingScreenEl.style.display = "none";
+        cameraWrapEl.style.display = "block";
+        overlay.style.display = "none";
       }
 
       async function main() {
         setStatus("Loading camera preview...", "Requesting browser camera access...");
-        panCamera();
+        cameraWrapEl.style.display = "none";
 
         await initCameraPreview();
 
@@ -521,21 +853,16 @@
         // Let WebGazer choose its default tracker.
         // (We rely on the <base href=".../dist/"> fix so its internal
         // relative asset URLs resolve correctly.)
-        try {
-          if (window.webgazer.setVideoViewerSize) {
-            window.webgazer.setVideoViewerSize(
-              window.innerWidth,
-              window.innerHeight
-            );
-          }
-        } catch (e) {
-          console.warn("setVideoViewerSize failed:", e);
-        }
-
         window.webgazer.showVideoPreview(false);
         window.webgazer.showFaceOverlay(false);
         window.webgazer.showFaceFeedbackBox(false);
         window.webgazer.begin();
+        // Hide WebGazer's built-in prediction dot (the "moving red dot").
+        try {
+          window.webgazer.showPredictionPoints(false);
+        } catch (e) {
+          // ignore
+        }
 
         window.webgazer.setGazeListener((data) => {
           if (!data || typeof data.x !== "number" || typeof data.y !== "number") {
@@ -582,34 +909,12 @@
               "Measuring... (" + accuracyErrors.length + "/" + accuracySampleTarget + ")";
           }
 
-          if (!trackingEnabled) return;
+          if (!readingEnabled) return;
 
-          const now = performance.now();
-          if (now - lastSendAt < SEND_EVERY_MS) return;
-          lastSendAt = now;
-
-          const payload = {
-            x: data.x,
-            y: data.y,
-            width: window.innerWidth,
-            height: window.innerHeight,
-            timestamp_ms: Date.now(),
-          };
-
-          fetch(GAZE_API_URL, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          })
-            .then((r) => r.json())
-            .then((resp) => {
-              latestSmoothDx = resp.smoothDx;
-              latestSmoothDy = resp.smoothDy;
-              panCamera();
-            })
-            .catch(() => {
-              // Ignore network errors in the demo.
-            });
+          addYSample(data.y);
+          const smoothedY = getMedianY();
+          if (smoothedY == null) return;
+          updateActiveLine(smoothedY);
         });
 
         // Calibration + verification loop
@@ -629,6 +934,48 @@
         // Start sending gaze to backend and panning the preview.
         startTracking();
       }
+
+      // UI event handlers
+      startReadBtn.addEventListener("click", () => {
+        const text = textInputEl.value.trim();
+        if (!text) {
+          setStatus("Paste text first", "Add some text in the box before starting.");
+          return;
+        }
+
+        // Render + enter reading mode.
+        renderReading(text);
+        textScreenEl.style.display = "none";
+        readingScreenEl.style.display = "block";
+        cameraWrapEl.style.display = "none"; // keep reading focused
+        readingEnabled = true;
+        overlay.style.display = "none";
+      });
+
+      backBtn.addEventListener("click", () => {
+        readingEnabled = false;
+        readingScreenEl.style.display = "none";
+        textScreenEl.style.display = "block";
+        cameraWrapEl.style.display = "block";
+      });
+
+      window.addEventListener("resize", () => {
+        if (!readingEnabled) return;
+        buildLineBoxMap();
+      });
+
+      let scrollRebuildTimer = null;
+      readingScreenEl.addEventListener(
+        "scroll",
+        () => {
+          if (!readingEnabled) return;
+          clearTimeout(scrollRebuildTimer);
+          scrollRebuildTimer = setTimeout(() => {
+            buildLineBoxMap();
+          }, 80);
+        },
+        { passive: true }
+      );
 
       main().catch((err) => {
         console.error(err);
