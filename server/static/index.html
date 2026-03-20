@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      WebGazer loads MediaPipe face-mesh assets using relative paths like
+      "./mediapipe/face_mesh/...". Setting `base` makes those resolve against
+      unpkg, instead of our local backend origin (which would 404).
+    -->
+    <base href="https://unpkg.com/webgazer@3.5.3/dist/" />
+    <title>ChunkFlow - Eye Tracking Demo</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: #0b0b10;
+        color: #eaeaf0;
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto,
+          Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      }
+
+      #cameraWrap {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        background: #000;
+      }
+
+      #camera {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 120%;
+        height: 120%;
+        object-fit: cover;
+        transform: translate(-50%, -50%) translate(0px, 0px) scale(1.15);
+        will-change: transform;
+      }
+
+      #gazeDot {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        width: 12px;
+        height: 12px;
+        border-radius: 999px;
+        background: rgba(80, 220, 255, 0.9);
+        box-shadow: 0 0 14px rgba(80, 220, 255, 0.8);
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+        opacity: 0.9;
+        transition: opacity 120ms linear;
+      }
+
+      #statusBar {
+        position: fixed;
+        left: 12px;
+        bottom: 12px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: rgba(20, 20, 30, 0.75);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        backdrop-filter: blur(6px);
+        font-size: 14px;
+        line-height: 1.25;
+        max-width: min(520px, calc(100vw - 24px));
+      }
+
+      #calibrationOverlay {
+        position: fixed;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0.55);
+        z-index: 2;
+      }
+
+      #calibrationCard {
+        width: min(520px, calc(100vw - 24px));
+        padding: 16px 16px 14px;
+        border-radius: 16px;
+        background: rgba(22, 22, 35, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+      }
+
+      #calibrationTitle {
+        font-size: 16px;
+        font-weight: 650;
+        margin-bottom: 6px;
+      }
+
+      #calibrationHint {
+        font-size: 13px;
+        opacity: 0.9;
+        margin-bottom: 10px;
+      }
+
+      .dot {
+        position: fixed;
+        width: 30px;
+        height: 30px;
+        border-radius: 999px;
+        border: 2px solid rgba(255, 255, 255, 0.9);
+        background: rgba(110, 110, 140, 0.5);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        user-select: none;
+        transition: transform 120ms ease, background 120ms ease, border-color 120ms ease,
+          opacity 120ms ease;
+        opacity: 0.95;
+        z-index: 10;
+        pointer-events: auto;
+      }
+
+      .dot:hover {
+        transform: scale(1.08);
+      }
+
+      .dot.done {
+        background: rgba(60, 220, 100, 0.25);
+        border-color: rgba(60, 220, 100, 0.95);
+        cursor: default;
+        opacity: 0.8;
+      }
+
+      .dot::after {
+        content: "";
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.95);
+      }
+
+      #calibrationProgress {
+        font-size: 13px;
+        opacity: 0.9;
+      }
+
+      #retryRow {
+        margin-top: 10px;
+        display: none;
+      }
+
+      #retryBtn {
+        appearance: none;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        color: #fff;
+        background: rgba(255, 255, 255, 0.08);
+        padding: 10px 12px;
+        border-radius: 12px;
+        cursor: pointer;
+        font-weight: 600;
+      }
+
+      #retryBtn:hover {
+        background: rgba(255, 255, 255, 0.13);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="cameraWrap">
+      <video id="camera" autoplay playsinline muted></video>
+    </div>
+
+    <div id="gazeDot" aria-hidden="true"></div>
+
+    <div id="statusBar">
+      <div id="statusTitle">Initializing...</div>
+      <div id="statusSub">Eye tracking runs in your browser (WebGazer).</div>
+    </div>
+
+    <div id="calibrationOverlay">
+      <div id="calibrationCard">
+        <div id="calibrationTitle">Quick calibration</div>
+        <div id="calibrationHint">
+          Click each dot (9 total). Keep your head still and look at the dot.
+        </div>
+        <div id="calibrationProgress">Progress: 0/9</div>
+        <div id="retryRow">
+          <button id="retryBtn" type="button">Retry calibration</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const $ = (sel) => document.querySelector(sel);
+
+      const statusTitle = $("#statusTitle");
+      const statusSub = $("#statusSub");
+      const gazeDot = $("#gazeDot");
+
+      const overlay = $("#calibrationOverlay");
+      const progressEl = $("#calibrationProgress");
+      const retryRow = $("#retryRow");
+      const retryBtn = $("#retryBtn");
+
+      const cameraEl = $("#camera");
+      const GAZE_API_URL = new URL("/api/gaze", window.location.origin).toString();
+
+      // Pan strength in pixels applied to the preview.
+      // Slightly higher so the preview can reach corner regions more reliably.
+      const PAN_PX = 160;
+
+      let webgazerReady = false;
+      let latestSmoothDx = 0;
+      let latestSmoothDy = 0;
+      let latestGazeX = null;
+      let latestGazeY = null;
+
+      let lastSendAt = 0;
+      const SEND_EVERY_MS = 110;
+      let trackingEnabled = false;
+      let accuracyErrors = [];
+      let calibrationMode = false;
+      let accuracyMode = false;
+      let gazeStreamCount = 0;
+      let accuracyTarget = { x: 0, y: 0 };
+      let accuracySampleTarget = 20;
+
+      function setStatus(title, sub) {
+        statusTitle.textContent = title;
+        statusSub.textContent = sub || "";
+      }
+
+      function panCamera() {
+        // Frontend pans the preview in the opposite direction of the gaze delta
+        // so the gaze stays near the center.
+        const offsetX = -latestSmoothDx * PAN_PX;
+        const offsetY = -latestSmoothDy * PAN_PX;
+        cameraEl.style.transform =
+          "translate(-50%, -50%) translate(" +
+          offsetX.toFixed(1) +
+          "px, " +
+          offsetY.toFixed(1) +
+          "px) scale(1.15)";
+      }
+
+      async function initCameraPreview() {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false,
+          });
+          cameraEl.srcObject = stream;
+          await cameraEl.play();
+        } catch (err) {
+          // The demo can still work without a visible preview.
+          console.warn("Camera preview init failed:", err);
+          setStatus(
+            "Camera permission needed",
+            "WebGazer and the preview need camera access in the browser."
+          );
+        }
+      }
+
+      async function loadWebGazer() {
+        if (window.webgazer) return;
+
+        await new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          // Load the full bundle so WebGazer can resolve its internal assets correctly.
+          script.src = "https://unpkg.com/webgazer@3.5.3/dist/webgazer.js";
+          script.async = true;
+          script.onload = resolve;
+          script.onerror = () =>
+            reject(new Error("Failed to load webgazer from CDN"));
+          document.head.appendChild(script);
+        });
+      }
+
+      function makeCalibrationDots() {
+        // Use a slightly inset grid so dots aren't partially covered by browser UI.
+        const inset = 0.12;
+        const DOT_W = 30;
+        const DOT_H = 30;
+
+        // 9-point layout with center first so you can settle before top-left.
+        const points = [
+          [0.5, 0.5],
+          [inset, inset],
+          [0.5, inset],
+          [1 - inset, inset],
+          [inset, 0.5],
+          [1 - inset, 0.5],
+          [inset, 1 - inset],
+          [0.5, 1 - inset],
+          [1 - inset, 1 - inset],
+        ];
+
+        const dots = [];
+        // Create 9 fixed-position dot elements.
+        for (let i = 0; i < points.length; i++) {
+          const [px, py] = points[i];
+          const dot = document.createElement("div");
+          dot.className = "dot";
+          dot.dataset.index = String(i);
+
+          // Position so the dot *center* sits on the intended screen point.
+          const rawLeft = px * window.innerWidth - DOT_W / 2;
+          const rawTop = py * window.innerHeight - DOT_H / 2;
+          const maxLeft = Math.max(0, window.innerWidth - DOT_W);
+          const maxTop = Math.max(0, window.innerHeight - DOT_H);
+          const left = Math.round(Math.max(0, Math.min(rawLeft, maxLeft)));
+          const top = Math.round(Math.max(0, Math.min(rawTop, maxTop)));
+
+          // Position via left/top, but we will record the *center* on click.
+          dot.style.left = left + "px";
+          dot.style.top = top + "px";
+          dots.push({ dot });
+        }
+        return dots;
+      }
+
+      async function runCalibration() {
+        overlay.style.display = "flex";
+        retryRow.style.display = "none";
+        setStatus(
+          "Calibrating...",
+          "Look at each dot. We will repeat the full 9-dot calibration twice."
+        );
+
+        calibrationMode = true;
+        // Hide the moving gaze dot while calibrating (reduces distraction).
+        gazeDot.style.opacity = "0.0";
+
+        const dots = makeCalibrationDots();
+
+        // Give you a moment to get settled before the first dot.
+        await new Promise((r) => setTimeout(r, 900));
+
+        // Repeat the 9-dot calibration twice (18 total dots shown).
+        const PASSES = 2;
+        let completed = 0;
+
+        // Timing knobs (bigger = more stable but takes longer).
+        const SHOW_MS = 2400; // total per dot, includes settle time
+        const SETTLE_MS = 950; // time before recording starts
+        const RECORD_EVERY_MS = 160;
+
+        for (let pass = 0; pass < PASSES; pass++) {
+          for (let idx = 0; idx < dots.length; idx++) {
+            const dot = dots[idx].dot;
+            document.body.appendChild(dot);
+            dot.style.opacity = "0.95";
+            dot.style.pointerEvents = "none"; // no clicking; reduce distractions
+
+            // Wait for the model to "settle" on that location.
+            // We give extra time to the top-left and top-middle regions
+            // because those are hardest to lock onto reliably.
+            const isLastDotThisPass = idx === dots.length - 1;
+            const isHardTopRegion = idx === 1 || idx === 2; // top-left, top-middle
+
+            const settleMs =
+              isLastDotThisPass || isHardTopRegion
+                ? SETTLE_MS + (isLastDotThisPass ? 650 : 350)
+                : SETTLE_MS;
+
+            const showMs =
+              isLastDotThisPass || isHardTopRegion
+                ? SHOW_MS + (isLastDotThisPass ? 1200 : 800)
+                : SHOW_MS;
+            await new Promise((r) => setTimeout(r, settleMs));
+
+            const rect = dot.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+
+            const start = performance.now();
+            while (performance.now() - start < showMs - settleMs) {
+              window.webgazer.recordScreenPosition(cx, cy, "click");
+              await new Promise((r) => setTimeout(r, RECORD_EVERY_MS));
+            }
+
+            dot.remove();
+            completed += 1;
+            progressEl.textContent = "Progress: " + completed + "/" + (PASSES * dots.length);
+          }
+        }
+
+        calibrationMode = false;
+        gazeDot.style.opacity = "0.15";
+      }
+
+      function showCalibrationAccuracyTest(targetX, targetY) {
+        $("#calibrationTitle").textContent = "Accuracy test";
+        $("#calibrationHint").textContent =
+          "Look at the dot until it finishes (about a few seconds). No clicking.";
+        progressEl.textContent = "Measuring... (0/20)";
+        accuracyTarget = { x: targetX, y: targetY };
+      }
+
+      async function runAccuracyTest() {
+        // Show a single dot at center and sample gaze predictions.
+        overlay.style.display = "flex";
+        // Keep gaze dot hidden during the calibration verification phase.
+        gazeDot.style.opacity = "0.0";
+
+        const targetX = window.innerWidth * 0.5;
+        const targetY = window.innerHeight * 0.5;
+
+        const testDot = document.createElement("div");
+        testDot.className = "dot";
+        testDot.style.width = "26px";
+        testDot.style.height = "26px";
+        testDot.style.opacity = "0.95";
+        // Center the dot on the target coordinate (so error math matches what you see).
+        const TEST_W = 26;
+        const TEST_H = 26;
+        testDot.style.left = Math.round(targetX - TEST_W / 2) + "px";
+        testDot.style.top = Math.round(targetY - TEST_H / 2) + "px";
+        testDot.style.borderColor = "rgba(255, 255, 255, 0.95)";
+        testDot.style.background = "rgba(80, 220, 255, 0.25)";
+        document.body.appendChild(testDot);
+
+        showCalibrationAccuracyTest(targetX, targetY);
+
+        accuracyErrors = [];
+        accuracyMode = false;
+
+        const SAMPLE_TARGET = 20;
+        const TIMEOUT_MS = 11000;
+        accuracySampleTarget = SAMPLE_TARGET;
+        const ACCURACY_SETTLE_MS = 2500;
+
+        // Give the user time to actually fixate the center dot before we
+        // start collecting samples.
+        await new Promise((r) => setTimeout(r, ACCURACY_SETTLE_MS));
+
+        accuracyMode = true;
+
+        const start = performance.now();
+
+        // Wait for enough prediction samples, but don't block forever.
+        await new Promise((resolve) => {
+          const tick = setInterval(() => {
+            if (accuracyErrors.length >= SAMPLE_TARGET) {
+              clearInterval(tick);
+              resolve();
+              return;
+            }
+            if (performance.now() - start > TIMEOUT_MS) {
+              clearInterval(tick);
+              resolve();
+              return;
+            }
+          }, 60);
+        });
+
+        accuracyMode = false;
+        testDot.remove();
+
+        if (accuracyErrors.length === 0) {
+          $("#calibrationTitle").textContent = "No predictions";
+          $("#calibrationHint").textContent =
+            "WebGazer didn't provide usable gaze predictions during the test. Make sure your face is visible and try again.";
+          retryRow.style.display = "block";
+          trackingEnabled = false;
+          progressEl.textContent = "Mean error: N/A (0 samples)";
+          console.debug("Accuracy test result", {
+            samples: 0,
+            meanError: Infinity,
+          });
+          return { ok: false, meanError: Infinity, samples: 0 };
+        }
+
+        const meanError =
+          accuracyErrors.reduce((a, b) => a + b, 0) / accuracyErrors.length;
+
+        progressEl.textContent =
+          "Mean error: " +
+          meanError.toFixed(0) +
+          "px (" +
+          accuracyErrors.length +
+          " samples)";
+
+        console.debug("Accuracy test result", {
+          samples: accuracyErrors.length,
+          meanError,
+        });
+
+        // This is a demo; allow a bit more slack for Firefox + webcam variability.
+        const OK_THRESHOLD_PX = 240;
+        if (meanError > OK_THRESHOLD_PX) {
+          $("#calibrationTitle").textContent = "Low accuracy";
+          $("#calibrationHint").textContent =
+            "Your calibration error is high. Please retry.";
+          retryRow.style.display = "block";
+          trackingEnabled = false;
+          return { ok: false, meanError, samples: accuracyErrors.length };
+        }
+
+        retryRow.style.display = "none";
+        return { ok: true, meanError, samples: accuracyErrors.length };
+      }
+
+      function startTracking() {
+        setStatus("Tracking...", "Move your eyes; the backend will smooth gaze.");
+
+        trackingEnabled = true;
+      }
+
+      async function main() {
+        setStatus("Loading camera preview...", "Requesting browser camera access...");
+        panCamera();
+
+        await initCameraPreview();
+
+        setStatus("Loading WebGazer...", "This uses a browser-based eye tracking model.");
+        await loadWebGazer();
+        if (!window.webgazer) throw new Error("webgazer global not found");
+
+        webgazerReady = true;
+
+        // Initialize WebGazer (once) and attach a single gaze listener.
+        // Let WebGazer choose its default tracker.
+        // (We rely on the <base href=".../dist/"> fix so its internal
+        // relative asset URLs resolve correctly.)
+        try {
+          if (window.webgazer.setVideoViewerSize) {
+            window.webgazer.setVideoViewerSize(
+              window.innerWidth,
+              window.innerHeight
+            );
+          }
+        } catch (e) {
+          console.warn("setVideoViewerSize failed:", e);
+        }
+
+        window.webgazer.showVideoPreview(false);
+        window.webgazer.showFaceOverlay(false);
+        window.webgazer.showFaceFeedbackBox(false);
+        window.webgazer.begin();
+
+        window.webgazer.setGazeListener((data) => {
+          if (!data || typeof data.x !== "number" || typeof data.y !== "number") {
+            gazeDot.style.opacity = "0.15";
+            return;
+          }
+
+          latestGazeX = data.x;
+          latestGazeY = data.y;
+
+          if (gazeStreamCount < 5) {
+            gazeStreamCount += 1;
+            console.debug("GazeListener sample", gazeStreamCount, {
+              x: data.x,
+              y: data.y,
+            });
+          }
+
+          if (!calibrationMode && !accuracyMode) {
+            gazeDot.style.left = data.x + "px";
+            gazeDot.style.top = data.y + "px";
+            gazeDot.style.opacity = "0.9";
+          } else {
+            // During calibration/accuracy, don't distract by showing a moving dot.
+            gazeDot.style.opacity = "0.0";
+          }
+
+          if (accuracyMode) {
+            // Measure on the prediction stream; avoids webgazer.getCurrentPrediction
+            // (which is throwing in Firefox on this demo build).
+            if (accuracyErrors.length >= accuracySampleTarget) return;
+            const dx = data.x - accuracyTarget.x;
+            const dy = data.y - accuracyTarget.y;
+            const err = Math.sqrt(dx * dx + dy * dy);
+            accuracyErrors.push(err);
+            if (accuracyErrors.length <= 5) {
+              console.debug("Accuracy sample", accuracyErrors.length, {
+                predX: data.x,
+                predY: data.y,
+                err,
+              });
+            }
+            progressEl.textContent =
+              "Measuring... (" + accuracyErrors.length + "/" + accuracySampleTarget + ")";
+          }
+
+          if (!trackingEnabled) return;
+
+          const now = performance.now();
+          if (now - lastSendAt < SEND_EVERY_MS) return;
+          lastSendAt = now;
+
+          const payload = {
+            x: data.x,
+            y: data.y,
+            width: window.innerWidth,
+            height: window.innerHeight,
+            timestamp_ms: Date.now(),
+          };
+
+          fetch(GAZE_API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+            .then((r) => r.json())
+            .then((resp) => {
+              latestSmoothDx = resp.smoothDx;
+              latestSmoothDy = resp.smoothDy;
+              panCamera();
+            })
+            .catch(() => {
+              // Ignore network errors in the demo.
+            });
+        });
+
+        // Calibration + verification loop
+        while (true) {
+          await runCalibration();
+          const { ok } = await runAccuracyTest();
+          if (ok) break;
+          // Wait for explicit user retry.
+          await new Promise((resolve) => {
+            retryBtn.onclick = () => resolve();
+          });
+        }
+
+        overlay.style.display = "none";
+        $("#calibrationTitle").textContent = "Tracking";
+
+        // Start sending gaze to backend and panning the preview.
+        startTracking();
+      }
+
+      main().catch((err) => {
+        console.error(err);
+        setStatus("Failed to start demo", String(err));
+      });
+    </script>
+  </body>
+</html>
+
